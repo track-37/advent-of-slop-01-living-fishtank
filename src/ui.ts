@@ -9,13 +9,20 @@ export type UiHooks = {
   onMute: (muted: boolean) => void;
 };
 
-type ToolButton = { glyph: string; label: string; tool: Tool };
+type ToolButton = { glyph: string; label: string; tool: Tool; icon?: string };
+
+/** A block eraser, tilted: silhouette in currentColor with a worn band across it. */
+const ERASER_ICON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+  '<path fill="currentColor" d="M15.6 3.7l4.7 4.7a2.6 2.6 0 0 1 0 3.7l-8.2 8.2H6.6l-3.3-3.3a2.6 2.6 0 0 1 0-3.7l8.6-8.6a2.6 2.6 0 0 1 3.7 0z"/>' +
+  '<path d="M9.2 7.6l7.2 7.2" stroke="rgba(0,0,0,0.4)" stroke-width="1.6" fill="none"/>' +
+  '</svg>';
 
 const TOOL_BUTTONS: ToolButton[] = [
   { glyph: '❄', label: 'Snow walls — draw slippery ridges for guppies to slide on', tool: 'wall' },
   { glyph: '◎', label: 'Booster hoops — click to place, drag the sides to aim the arrows', tool: 'hoop' },
   { glyph: '♪', label: 'Bells — click to place, pick the note it rings', tool: 'bell' },
-  { glyph: '⌫', label: 'Eraser — drag over the contraption to take it apart', tool: 'erase' },
+  { glyph: '⌫', label: 'Eraser — cut parts off the snow, or take bells and hoops apart', tool: 'erase', icon: ERASER_ICON },
 ];
 
 export class Ui {
@@ -37,7 +44,8 @@ export class Ui {
     for (const spec of TOOL_BUTTONS) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.textContent = spec.glyph;
+      if (spec.icon !== undefined) b.innerHTML = spec.icon;
+      else b.textContent = spec.glyph;
       b.title = spec.label;
       b.setAttribute('aria-label', spec.label);
       b.setAttribute('aria-pressed', 'false');

@@ -137,6 +137,9 @@ type Drag =
 
 let drag: Drag | null = null;
 let tapAt: { x: number; y: number; t: number } | null = null;
+/** `?aim=1` draws a crosshair where the page believes your pointer is — for debugging offsets. */
+const aim = new URLSearchParams(window.location.search).has('aim');
+let aimAt: Point | null = null;
 
 function pos(e: PointerEvent): Point {
   const r = canvas.getBoundingClientRect();
@@ -201,7 +204,14 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   if (!inRect(zones.playground, p.x, p.y)) return;
-  canvas.setPointerCapture(e.pointerId);
+  // A pointer that is no longer active throws here; a killed gesture is worse than a skipped
+  // capture, so the capture is a courtesy, not a requirement.
+  try {
+    canvas.setPointerCapture(e.pointerId);
+  } catch {
+    /* keep drawing without it */
+  }
+  aimAt = p;
   tapAt = { x: p.x, y: p.y, t: performance.now() };
   if (tool === 'wall') {
     drag = { mode: 'stroke', points: [p], startX: p.x, startY: p.y, moved: false };
@@ -222,12 +232,13 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
+  const p0 = pos(e);
+  if (aim) aimAt = p0;
   if (drag === null) {
-    const p = pos(e);
-    canvas.style.cursor = inRect(zones.dispenser, p.x, p.y, 4) ? 'pointer' : 'crosshair';
+    canvas.style.cursor = inRect(zones.dispenser, p0.x, p0.y, 4) ? 'pointer' : 'crosshair';
     return;
   }
-  const p = pos(e);
+  const p = p0;
   if (drag.mode === 'stroke') {
     const last = drag.points[drag.points.length - 1];
     if (last === undefined || Math.hypot(p.x - last.x, p.y - last.y) > 3.5) drag.points.push(p);
@@ -339,6 +350,30 @@ function draw(): void {
   drawDispenser();
   drawTankFront();
   drawHint();
+  drawAim();
+}
+
+/** The aim crosshair: where the page thinks your pointer is, in page coordinates. */
+function drawAim(): void {
+  if (!aim || aimAt === null) return;
+  const { x, y } = aimAt;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 96, 96, 0.9)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x - 14, y);
+  ctx.lineTo(x + 14, y);
+  ctx.moveTo(x, y - 14);
+  ctx.lineTo(x, y + 14);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x, y, 7, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 128, 128, 0.95)';
+  ctx.font = '600 11px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(`(${Math.round(x)}, ${Math.round(y)})`, x + 12, y - 10);
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------- the scenery
@@ -624,3 +659,12 @@ function seedDemo(): void {
 }
 
 if (params.has('demo')) seedDemo();
+
+// A small handle on the live machine: for the tests, and for anyone curious enough to open
+// the console and ask `fishtank.level.items` where things really landed.
+(window as unknown as { fishtank?: unknown }).fishtank = {
+  level,
+  fishes,
+  particles,
+  zones: (): Zones => zones,
+};
