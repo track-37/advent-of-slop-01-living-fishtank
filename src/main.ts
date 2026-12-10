@@ -546,3 +546,66 @@ function drawTankFront(): void {
 }
 
 requestAnimationFrame(frame);
+
+// ---------------------------------------------------------------- the demo scene
+
+// `?demo` seeds a small contraption already built, a few guppies in flight and three residents
+// in the tank — the scene the preview picture is made of, and a way to see the page alive at once.
+function seedDemo(): void {
+  const p = zones.playground;
+  const water = zones.water;
+
+  // A wavy shelf across the upper playground.
+  const shelf: Point[] = [];
+  for (let i = 0; i <= 26; i++) {
+    const t = i / 26;
+    shelf.push({
+      x: p.x + p.w * (0.06 + 0.44 * t),
+      y: p.y + p.h * (0.3 + 0.1 * Math.sin(t * Math.PI * 2)),
+    });
+  }
+  level.addWall(shelf, WALL_WIDTH);
+
+  // A ramp sliding down towards the tank.
+  const ramp: Point[] = [];
+  for (let i = 0; i <= 22; i++) {
+    const t = i / 22;
+    ramp.push({ x: p.x + p.w * (0.48 + 0.4 * t), y: p.y + p.h * (0.42 + 0.34 * t) });
+  }
+  level.addWall(ramp, WALL_WIDTH);
+
+  // A little catch shelf under the bells.
+  const catch1: Point[] = [];
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10;
+    catch1.push({ x: p.x + p.w * (0.62 + 0.24 * t), y: p.y + p.h * (0.16 + 0.05 * t) });
+  }
+  level.addWall(catch1, WALL_WIDTH);
+
+  const hoopA = level.addHoop(p.x + p.w * 0.3, p.y + p.h * 0.62);
+  hoopA.angle = -0.45;
+  const hoopB = level.addHoop(p.x + p.w * 0.74, p.y + p.h * 0.28);
+  hoopB.angle = 0.7;
+
+  const bellSpots: [number, number, number][] = [
+    [0.55, 0.2, 0],
+    [0.68, 0.12, 2],
+    [0.81, 0.2, 4],
+    [0.42, 0.78, 5],
+  ];
+  for (const [fx, fy, note] of bellSpots) level.addBell(p.x + p.w * fx, p.y + p.h * fy, note);
+
+  // Three residents, already at home.
+  for (let i = 0; i < 3; i++) {
+    const f = spawnFish(water.x + water.w * (0.25 + 0.25 * i), water.y + water.h * (0.35 + 0.15 * i), 24, 0);
+    f.state = 'resident';
+    f.waitT = 0.5 + i;
+    fishes.push(f);
+  }
+
+  // Two on their way.
+  fishes.push(spawnFish(p.x + p.w * 0.16, p.y + p.h * 0.12, 150, -50));
+  fishes.push(spawnFish(p.x + p.w * 0.55, p.y + p.h * 0.55, 70, 130));
+}
+
+if (new URLSearchParams(window.location.search).has('demo')) seedDemo();
