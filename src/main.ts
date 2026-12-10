@@ -1,5 +1,5 @@
 // The page starts here: a stage with a dispenser, a playground and a tank, a contraption you draw on it,
-// and a loop that will fill it with fish.
+// guppies that slip, slide, tinkle and splash, and a loop that runs the whole machine.
 import { computeZones, inRect, roundRectPath, type Zones } from './layout';
 import {
   drawLevel,
@@ -16,7 +16,10 @@ import {
 } from './level';
 import { Ui } from './ui';
 import { Sound } from './audio';
-import { Snowfall } from './particles';
+import { Snowfall, burst, drawParticles, stepParticles, type Particle } from './particles';
+import { drawFish, spawnFish, type Fish } from './fish';
+import { stepFishes, type World } from './physics';
+import { stepResident } from './tank';
 
 const canvasEl = document.querySelector<HTMLCanvasElement>('#stage');
 if (canvasEl === null) throw new Error('Missing #stage in index.html');
@@ -30,7 +33,14 @@ let zones: Zones = computeZones(window.innerWidth, window.innerHeight, window.de
 const level = new Level();
 const sound = new Sound();
 const snowfall = new Snowfall();
+const fishes: Fish[] = [];
+const particles: Particle[] = [];
 let tool: Tool = 'wall';
+let launchAnim = 0;
+let hintFade = 1;
+let firstSplash = false;
+
+const world: World = { zones, level, fishes, particles, sound, time: 0 };
 
 const ui = new Ui({
   onTool: (t) => {
@@ -47,13 +57,34 @@ const ui = new Ui({
 });
 ui.setTool(tool);
 
+// Three decorative guppies live in the hopper dome, swimming in slow circles.
+const decoys: Fish[] = [0, 1, 2].map(() => {
+  const f = spawnFish(0, 0, 40, 0);
+  f.r = 6;
+  return f;
+});
+
 function applyZones(next: Zones): void {
   const prev = zones;
   zones = next;
-  // The contraption lives in screen pixels; when the window changes shape, stretch it along.
-  const sx = next.playground.w / Math.max(1, prev.playground.w);
-  const sy = next.playground.h / Math.max(1, prev.playground.h);
-  if (Math.abs(sx - 1) > 0.002 || Math.abs(sy - 1) > 0.002) level.scale(sx, sy);
+  // Everything lives in screen pixels; when the window changes shape, stretch the world along.
+  const fx = next.w / Math.max(1, prev.w);
+  const fy = next.h / Math.max(1, prev.h);
+  if (Math.abs(fx - 1) > 0.002 || Math.abs(fy - 1) > 0.002) {
+    const sx = next.playground.w / Math.max(1, prev.playground.w);
+    const sy = next.playground.h / Math.max(1, prev.playground.h);
+    level.scale(sx, sy);
+    for (const f of fishes) {
+      f.x *= fx;
+      f.y *= fy;
+      f.tx *= fx;
+      f.ty *= fy;
+    }
+    for (const p of particles) {
+      p.x *= fx;
+      p.y *= fy;
+    }
+  }
   snowfall.resize(next.w, next.h);
   ui.positionToolbar(next.orientation === 'landscape', next.tank.h);
 }
@@ -69,6 +100,34 @@ function resize(): void {
 window.addEventListener('resize', resize);
 resize();
 
+// ---------------------------------------------------------------- the dispenser
+
+function nozzle(): Point {
+  const d = zones.dispenser;
+  return zones.orientation === 'landscape'
+    ? { x: d.w + 11, y: d.h * 0.34 }
+    : { x: d.w * 0.5, y: d.h + 12 };
+}
+
+function launch(): void {
+  const n = nozzle();
+  const v =
+    zones.orientation === 'landscape'
+      ? { x: 125, y: -60 }
+      : { x: -40 + Math.random() * 80, y: 75 };
+  fishes.push(spawnFish(n.x, n.y, v.x, v.y));
+  sound.pop();
+  burst(particles, 'pop', n.x, n.y, 6, 90);
+  launchAnim = 0.35;
+}
+
+function hopper(): { cx: number; cy: number; r: number } {
+  const d = zones.dispenser;
+  return zones.orientation === 'landscape'
+    ? { cx: d.w * 0.5, cy: d.h * 0.15, r: Math.min(d.w * 0.33, 44) }
+    : { cx: d.w * 0.13, cy: d.h * 0.5, r: Math.min(d.h * 0.33, 40) };
+}
+
 // ---------------------------------------------------------------- drawing input
 
 type Drag =
@@ -77,6 +136,7 @@ type Drag =
   | { mode: 'erase'; erased: Set<Item> };
 
 let drag: Drag | null = null;
+let tapAt: { x: number; y: number; t: number } | null = null;
 
 function pos(e: PointerEvent): Point {
   const r = canvas.getBoundingClientRect();
@@ -98,6 +158,29 @@ function eraseAt(p: Point, erased: Set<Item>): void {
   }
 }
 
+/** A quick tap near a flying fish gives it a gentle push, away from the tap. */
+function tryNudge(p: Point): void {
+  let best: Fish | null = null;
+  let bd = 48;
+  for (const f of fishes) {
+    if (f.state !== 'flying') continue;
+    const d = Math.hypot(f.x - p.x, f.y - p.y);
+    if (d < bd) {
+      bd = d;
+      best = f;
+    }
+  }
+  if (best === null) return;
+  const dx = best.x - p.x;
+  const dy = best.y - p.y;
+  const d = Math.max(1, Math.hypot(dx, dy));
+  best.vx += (dx / d) * 250;
+  best.vy += (dy / d) * 250 - 55;
+  best.squashV -= 1.1;
+  sound.blip();
+  burst(particles, 'pop', p.x, p.y, 3, 60);
+}
+
 canvas.addEventListener('pointerdown', (e) => {
   sound.unlock();
   const p = pos(e);
@@ -105,9 +188,13 @@ canvas.addEventListener('pointerdown', (e) => {
     ui.hidePicker();
     return;
   }
-  if (inRect(zones.dispenser, p.x, p.y, 4)) return; // the machine itself: launches come with the fish
+  if (inRect(zones.dispenser, p.x, p.y, 4)) {
+    launch();
+    return;
+  }
   if (!inRect(zones.playground, p.x, p.y)) return;
   canvas.setPointerCapture(e.pointerId);
+  tapAt = { x: p.x, y: p.y, t: performance.now() };
   if (tool === 'wall') {
     drag = { mode: 'stroke', points: [p], startX: p.x, startY: p.y, moved: false };
   } else if (tool === 'hoop') {
@@ -126,7 +213,11 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (drag === null) return;
+  if (drag === null) {
+    const p = pos(e);
+    canvas.style.cursor = inRect(zones.dispenser, p.x, p.y, 4) ? 'pointer' : 'crosshair';
+    return;
+  }
   const p = pos(e);
   if (drag.mode === 'stroke') {
     const last = drag.points[drag.points.length - 1];
@@ -141,6 +232,9 @@ canvas.addEventListener('pointermove', (e) => {
 
 function endDrag(e: PointerEvent): void {
   if (drag === null) return;
+  const p = pos(e);
+  const quick =
+    tapAt !== null && performance.now() - tapAt.t < 300 && Math.hypot(p.x - tapAt.x, p.y - tapAt.y) < 7;
   if (drag.mode === 'stroke') {
     let len = 0;
     for (let i = 1; i < drag.points.length; i++) {
@@ -149,11 +243,13 @@ function endDrag(e: PointerEvent): void {
       if (a !== undefined && b !== undefined) len += Math.hypot(b.x - a.x, b.y - a.y);
     }
     if (drag.points.length >= 2 && len > 10) level.addWall(drag.points, WALL_WIDTH);
+    if (quick && !drag.moved) tryNudge(p);
   } else if (drag.mode === 'erase') {
     level.recordRemoval([...drag.erased]);
+    if (quick && drag.erased.size === 0) tryNudge(p);
   }
   drag = null;
-  void e;
+  tapAt = null;
 }
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
@@ -183,8 +279,20 @@ function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
   time += dt;
+  world.zones = zones;
+  world.time = time;
+
   stepLevel(level, dt);
+  stepFishes(world, dt);
+  for (const f of fishes) {
+    if (f.state === 'resident') stepResident(f, world, dt);
+  }
+  stepParticles(particles, dt, zones.h);
   snowfall.step(dt, zones.w, zones.h);
+  launchAnim = Math.max(0, launchAnim - dt);
+  if (!firstSplash && fishes.some((f) => f.state === 'resident')) firstSplash = true;
+  hintFade = Math.max(0, hintFade - dt * (firstSplash ? 0.5 : 0.055));
+
   draw();
   requestAnimationFrame(frame);
 }
@@ -209,14 +317,43 @@ function draw(): void {
   ctx.fillRect(0, 0, w, h);
 
   snowfall.draw(ctx, zones.playground);
-  drawDispenser();
-  drawTank();
+  drawTankBack();
   drawLevel(ctx, level, time, liveStroke(), tool);
+  for (const f of fishes) drawFish(ctx, f);
+  drawParticles(ctx, particles);
+  drawDispenser();
+  drawTankFront();
+  drawHint();
 }
 
-// The dispenser column: warm wood, a brass edge towards the playground, and rivets to prove it.
+// ---------------------------------------------------------------- the scenery
+
+function drawHint(): void {
+  if (hintFade <= 0) return;
+  const a = 0.55 * Math.min(1, hintFade);
+  const parts = 'draw snowy walls  ·  place hoops & bells  ·  click the dispenser to release a guppy  ·  tap a fish to nudge it'.split('  ·  ');
+  ctx.save();
+  ctx.font = '500 12.5px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = `rgba(207, 227, 255, ${a})`;
+  const p = zones.playground;
+  const cx = p.x + p.w / 2;
+  const joined = parts.join('  ·  ');
+  if (ctx.measureText(joined).width <= p.w - 24) {
+    ctx.fillText(joined, cx, p.y + 24);
+  } else {
+    const mid = Math.ceil(parts.length / 2);
+    ctx.fillText(parts.slice(0, mid).join('  ·  '), cx, p.y + 20);
+    ctx.fillText(parts.slice(mid).join('  ·  '), cx, p.y + 38);
+  }
+  ctx.restore();
+}
+
+// The dispenser: warm wood, a glass hopper with guppies circling in it, a brass chute,
+// and a nozzle that kicks when the machine fires.
 function drawDispenser(): void {
   const { dispenser: d } = zones;
+  const landscape = zones.orientation === 'landscape';
   const wood = ctx.createLinearGradient(d.x, 0, d.x + d.w, 0);
   wood.addColorStop(0, '#241708');
   wood.addColorStop(0.75, '#3d2a14');
@@ -227,9 +364,9 @@ function drawDispenser(): void {
   // Plank seams.
   ctx.strokeStyle = 'rgba(0,0,0,0.28)';
   ctx.lineWidth = 2;
-  const seam = zones.orientation === 'landscape' ? 46 : 34;
+  const seam = landscape ? 46 : 34;
   ctx.beginPath();
-  if (zones.orientation === 'landscape') {
+  if (landscape) {
     for (let y = seam; y < d.h; y += seam) {
       ctx.moveTo(d.x, y);
       ctx.lineTo(d.x + d.w, y);
@@ -242,11 +379,79 @@ function drawDispenser(): void {
   }
   ctx.stroke();
 
-  // The brass edge facing the playground.
+  // The hopper, with its three circling guppies.
+  const hop = hopper();
+  const kick = launchAnim > 0 ? Math.sin(launchAnim * 55) * 3.5 * (launchAnim / 0.35) : 0;
+  ctx.save();
+  ctx.translate(kick, 0);
+  for (let i = 0; i < decoys.length; i++) {
+    const df = decoys[i];
+    if (df === undefined) continue;
+    const a = time * (0.7 + i * 0.16) + i * 2.1;
+    df.x = hop.cx + Math.cos(a) * hop.r * 0.45;
+    df.y = hop.cy + Math.sin(a * 1.35) * hop.r * 0.5;
+    df.facing = Math.sin(a) <= 0 ? 1 : -1;
+    df.vx = Math.abs(Math.sin(a)) * 34;
+    df.vy = 0;
+    df.phase = time * 4 + i * 1.7;
+    df.tilt = 0;
+    df.squash = 0;
+    drawFish(ctx, df);
+  }
+  ctx.beginPath();
+  ctx.arc(hop.cx, hop.cy, hop.r, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(150, 200, 235, 0.1)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(190, 220, 245, 0.45)';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(hop.cx - hop.r * 0.3, hop.cy - hop.r * 0.32, hop.r * 0.52, Math.PI * 1.05, Math.PI * 1.6);
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.restore();
+
+  // The brass chute from the hopper down to the nozzle.
+  const n = nozzle();
+  const chuteFrom = { x: hop.cx, y: hop.cy + hop.r * 0.72 };
+  const chuteTo = { x: n.x - (landscape ? 14 : 0), y: n.y - (landscape ? 0 : 14) };
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(chuteFrom.x, chuteFrom.y);
+  ctx.lineTo(chuteTo.x, chuteTo.y);
+  ctx.strokeStyle = '#7c5a22';
+  ctx.lineWidth = 15;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(chuteFrom.x, chuteFrom.y);
+  ctx.lineTo(chuteTo.x, chuteTo.y);
+  ctx.strokeStyle = '#c99a3c';
+  ctx.lineWidth = 9;
+  ctx.stroke();
+
+  // The nozzle itself, and a flash when it fires.
+  ctx.beginPath();
+  ctx.arc(n.x, n.y, 9, 0, Math.PI * 2);
+  ctx.fillStyle = '#241708';
+  ctx.fill();
+  ctx.strokeStyle = '#e3b45c';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  if (launchAnim > 0.18) {
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, 12 + (0.35 - launchAnim) * 34, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(255, 224, 150, ${(launchAnim - 0.18) * 3})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // The brass edge facing the playground, with a slow inviting pulse.
+  const pulse = 0.5 + 0.22 * Math.sin(time * 2);
   ctx.strokeStyle = '#c99a3c';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  if (zones.orientation === 'landscape') {
+  if (landscape) {
     ctx.moveTo(d.x + d.w - 1.5, d.y);
     ctx.lineTo(d.x + d.w - 1.5, d.y + d.h);
   } else {
@@ -254,11 +459,14 @@ function drawDispenser(): void {
     ctx.lineTo(d.x + d.w, d.y + d.h - 1.5);
   }
   ctx.stroke();
+  ctx.strokeStyle = `rgba(255, 214, 120, ${pulse * 0.4})`;
+  ctx.lineWidth = 6;
+  ctx.stroke();
 
   // Rivets along the brass edge.
   ctx.fillStyle = '#e2b455';
   const step = 64;
-  if (zones.orientation === 'landscape') {
+  if (landscape) {
     for (let y = 32; y < d.h; y += step) {
       ctx.beginPath();
       ctx.arc(d.x + d.w - 12, y, 2.6, 0, Math.PI * 2);
@@ -273,24 +481,21 @@ function drawDispenser(): void {
   }
 }
 
-// The tank: glass, water, a rim, and light from above. Minimal zen — nothing else lives in it.
-function drawTank(): void {
+// The tank, behind the fish: glass tint, water, light shafts, the waterline, and the residents.
+function drawTankBack(): void {
   const { tank: t, water } = zones;
-
   ctx.save();
   roundRectPath(ctx, t, 12);
   ctx.fillStyle = 'rgba(120, 180, 220, 0.07)';
   ctx.fill();
   ctx.clip();
 
-  // The water inside.
   const wg = ctx.createLinearGradient(0, water.y, 0, water.y + water.h);
   wg.addColorStop(0, 'rgba(64, 156, 196, 0.34)');
   wg.addColorStop(1, 'rgba(20, 78, 116, 0.5)');
   ctx.fillStyle = wg;
   ctx.fillRect(water.x, water.y, water.w, water.h);
 
-  // Two soft light shafts from the open top.
   ctx.fillStyle = 'rgba(190, 226, 255, 0.05)';
   for (const fx of [0.3, 0.62]) {
     ctx.beginPath();
@@ -302,22 +507,36 @@ function drawTank(): void {
     ctx.fill();
   }
 
-  // The waterline, a hair of light where air meets water.
+  // The waterline, a hair of light where air meets water, breathing very slightly.
   ctx.strokeStyle = 'rgba(214, 240, 255, 0.5)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(water.x, water.y + 1);
-  ctx.lineTo(water.x + water.w, water.y + 1);
+  for (let x = 0; x <= water.w; x += 8) {
+    const y = water.y + 1 + Math.sin(time * 1.6 + x * 0.06) * 1.1;
+    if (x === 0) ctx.moveTo(water.x + x, y);
+    else ctx.lineTo(water.x + x, y);
+  }
   ctx.stroke();
-  ctx.restore();
 
-  // The glass edges, over everything.
+  // The residents, kept inside the glass.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(water.x - 2, water.y - 2, water.w + 4, water.h + 4);
+  ctx.clip();
+  for (const f of fishes) {
+    if (f.state === 'resident') drawFish(ctx, f);
+  }
+  ctx.restore();
+  ctx.restore();
+}
+
+// The tank, in front of everything: the glass edges and the highlight down one corner.
+function drawTankFront(): void {
+  const { tank: t } = zones;
   roundRectPath(ctx, t, 12);
   ctx.strokeStyle = 'rgba(178, 216, 244, 0.4)';
   ctx.lineWidth = 2.5;
   ctx.stroke();
-
-  // A highlight down one corner, the way glass catches a lamp.
   ctx.strokeStyle = 'rgba(230, 246, 255, 0.22)';
   ctx.lineWidth = 4;
   ctx.beginPath();
