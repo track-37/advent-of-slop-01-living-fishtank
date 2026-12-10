@@ -3,20 +3,47 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>My Advent of AI Slop entry</title>
-    <meta name="description" content="Made for Advent of AI Slop, December 2026." />
+    <title>Living fishtank · Advent of AI Slop</title>
+    <meta
+      name="description"
+      content="Draw snowy walls, booster hoops and tinkling bells, launch guppies through your contraption, and land them in the tank. Made for Advent of AI Slop, day 1."
+    />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="My Advent of AI Slop entry" />
-    <meta property="og:description" content="Made for Advent of AI Slop, December 2026." />
+    <meta property="og:title" content="Living fishtank · Advent of AI Slop" />
+    <meta
+      property="og:description"
+      content="Draw snowy walls, booster hoops and tinkling bells, launch guppies through your contraption, and land them in the tank."
+    />
     <meta property="og:url" content="%VITE_SITE_URL%/" />
     <meta property="og:image" content="%VITE_SITE_URL%/preview.png" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="%VITE_SITE_URL%/preview.png" />
     <script type="module" src="./src/badge.ts"></script>
     <script type="module" src="./src/main.ts"></script>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #060f1a;
+      }
+      #app {
+        position: fixed;
+        inset: 0;
+      }
+      #stage {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        touch-action: none;
+        cursor: crosshair;
+      }
+    </style>
   </head>
   <body>
     <!-- day: the day of December this was made for, 1 to 24. name: the title of that day. -->
     <advent-badge day="1" name="Living fishtank"></advent-badge>
-    <main id="app"></main>
+    <main id="app"><canvas id="stage"></canvas></main>
   </body>
 </html>
