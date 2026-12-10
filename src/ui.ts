@@ -201,8 +201,8 @@ export class Ui {
     this.helpBox = help;
     this.helpBubble = bubble;
 
-    if (sessionStorage.getItem('fishtank-help') !== 'closed') this.openHelp();
-    else this.helpBubble.hidden = false;
+    // Every load opens with the help; minimising is a courtesy for this visit, not a memory.
+    this.openHelp();
   }
 
   setTool(tool: Tool): void {
@@ -263,7 +263,6 @@ export class Ui {
   minimiseHelp(): void {
     this.helpBox.hidden = true;
     this.helpBubble.hidden = false;
-    sessionStorage.setItem('fishtank-help', 'closed');
   }
 
   toggleHelp(): void {
