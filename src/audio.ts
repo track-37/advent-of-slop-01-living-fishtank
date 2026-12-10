@@ -100,7 +100,7 @@ export class Sound {
 
   /** A tuned bell, struck: music-box bright, with the strike itself in the attack. */
   bell(freq: number): void {
-    if (!this.gate('bell', 0.03)) return;
+    if (!this.gate('bell', 0.015)) return;
     const ac = this.ac;
     const master = this.master;
     if (ac === null || master === null) return;

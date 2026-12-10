@@ -7,7 +7,7 @@ export type Tool = 'wall' | 'hoop' | 'bell' | 'erase';
 
 export type Wall = { kind: 'wall'; id: number; points: Point[]; width: number };
 export type Hoop = { kind: 'hoop'; id: number; x: number; y: number; r: number; angle: number; flash: number };
-export type Bell = { kind: 'bell'; id: number; x: number; y: number; note: number; swing: number; phase: number; lastRung: number };
+export type Bell = { kind: 'bell'; id: number; x: number; y: number; note: number; swing: number; phase: number };
 export type Item = Wall | Hoop | Bell;
 
 /** A thick segment — one piece of a wall stroke, for the fish to slide along. */
@@ -29,8 +29,12 @@ export const NOTES: Note[] = [
 
 export const WALL_WIDTH = 13;
 export const HOOP_RADIUS = 38;
+/** How close the eraser path must pass to cut a wall stroke. */
+export const ERASE_RADIUS = 16;
 
-type Action = { kind: 'add'; item: Item } | { kind: 'remove'; items: Item[] };
+type Action =
+  | { kind: 'add'; item: Item }
+  | { kind: 'replace'; removed: Item[]; added: Item[] };
 
 /** The closest point on segment ab to (px, py), and the distance to it. */
 export function closestOnSegment(
@@ -72,22 +76,10 @@ export class Level {
   }
 
   addBell(x: number, y: number, note: number): Bell {
-    const bell: Bell = { kind: 'bell', id: this.nextId++, x, y, note, swing: 0, phase: 0, lastRung: -99 };
+    const bell: Bell = { kind: 'bell', id: this.nextId++, x, y, note, swing: 0, phase: 0 };
     this.items.push(bell);
     this.undoStack.push({ kind: 'add', item: bell });
     return bell;
-  }
-
-  /** Remove without recording — an erase drag records one batch action when it ends. */
-  removeItem(item: Item): void {
-    const i = this.items.indexOf(item);
-    if (i >= 0) this.items.splice(i, 1);
-    this.segs = null;
-  }
-
-  /** Record a batch of removals as one undoable action. */
-  recordRemoval(items: Item[]): void {
-    if (items.length > 0) this.undoStack.push({ kind: 'remove', items });
   }
 
   undo(): void {
@@ -97,16 +89,52 @@ export class Level {
       const i = this.items.indexOf(action.item);
       if (i >= 0) this.items.splice(i, 1);
     } else {
-      this.items.push(...action.items);
+      for (const item of action.removed) {
+        const i = this.items.indexOf(item);
+        if (i >= 0) this.items.splice(i, 1);
+      }
+      this.items.push(...action.added);
     }
     this.segs = null;
   }
 
   clear(): void {
     if (this.items.length === 0) return;
-    this.undoStack.push({ kind: 'remove', items: [...this.items] });
+    this.undoStack.push({ kind: 'replace', removed: [...this.items], added: [] });
     this.items = [];
     this.segs = null;
+  }
+
+  /** Cut a wall around a point: the surviving runs become new walls. */
+  private cutWall(wall: Wall, x: number, y: number): Wall[] {
+    const runs: Point[][] = [];
+    let run: Point[] = [];
+    for (const p of wall.points) {
+      if (Math.hypot(p.x - x, p.y - y) <= ERASE_RADIUS) {
+        if (run.length >= 2) runs.push(run);
+        run = [];
+      } else {
+        run.push(p);
+      }
+    }
+    if (run.length >= 2) runs.push(run);
+    return runs.map((points) => ({ kind: 'wall' as const, id: this.nextId++, points, width: wall.width }));
+  }
+
+  /** Apply an erase live: originals out, fragments in. */
+  applyErase(removed: Item[], added: Item[]): void {
+    for (const item of removed) {
+      const i = this.items.indexOf(item);
+      if (i >= 0) this.items.splice(i, 1);
+    }
+    this.items.push(...added);
+    this.segs = null;
+  }
+
+  /** Record everything one erase drag touched as a single undoable action. */
+  recordErase(removed: Item[], added: Item[]): void {
+    if (removed.length === 0 && added.length === 0) return;
+    this.undoStack.push({ kind: 'replace', removed, added });
   }
 
   /** The thick segments of every wall, cached until the level changes. */
@@ -127,16 +155,20 @@ export class Level {
     return this.segs;
   }
 
+  hitWallAt(wall: Wall, x: number, y: number): boolean {
+    for (let i = 0; i + 1 < wall.points.length; i++) {
+      const a = wall.points[i];
+      const b = wall.points[i + 1];
+      if (a === undefined || b === undefined) continue;
+      const c = closestOnSegment(x, y, a.x, a.y, b.x, b.y);
+      if (c.d <= wall.width / 2 + 10) return true;
+    }
+    return wall.points.length === 1 && Math.hypot(wall.points[0]!.x - x, wall.points[0]!.y - y) <= wall.width / 2 + 10;
+  }
+
   hitWall(x: number, y: number): Wall | null {
     for (const item of this.items) {
-      if (item.kind !== 'wall') continue;
-      for (let i = 0; i + 1 < item.points.length; i++) {
-        const a = item.points[i];
-        const b = item.points[i + 1];
-        if (a === undefined || b === undefined) continue;
-        const c = closestOnSegment(x, y, a.x, a.y, b.x, b.y);
-        if (c.d <= item.width / 2 + 10) return item;
-      }
+      if (item.kind === 'wall' && this.hitWallAt(item, x, y)) return item;
     }
     return null;
   }
@@ -158,16 +190,21 @@ export class Level {
     return null;
   }
 
-  /** Everything under a point, for the eraser. */
-  eraseAt(x: number, y: number): Item[] {
-    const hit: Item[] = [];
+  /** Everything under a point for the eraser: bells and hoops whole, walls cut where it passes. */
+  eraseAt(x: number, y: number): { removed: Item[]; added: Item[] } {
+    const removed: Item[] = [];
+    const added: Item[] = [];
     const bell = this.hitBell(x, y);
-    if (bell !== null) hit.push(bell);
+    if (bell !== null) removed.push(bell);
     const hoop = this.hitHoop(x, y);
-    if (hoop !== null) hit.push(hoop);
-    const wall = this.hitWall(x, y);
-    if (wall !== null) hit.push(wall);
-    return hit;
+    if (hoop !== null) removed.push(hoop);
+    for (const wall of [...this.items]) {
+      if (wall.kind !== 'wall') continue;
+      if (!this.hitWallAt(wall, x, y)) continue;
+      removed.push(wall);
+      added.push(...this.cutWall(wall, x, y));
+    }
+    return { removed, added };
   }
 
   /** Scale the whole contraption when the window changes shape. */
@@ -340,13 +377,9 @@ function drawBell(ctx: CanvasRenderingContext2D, bell: Bell): void {
     ctx.arc(0, 0, 14 + (1 - bell.swing) * 30, 0, Math.PI * 2);
     ctx.stroke();
   }
-  // The hook it hangs from.
-  ctx.strokeStyle = '#8a6a2f';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.arc(0, -15, 3.5, Math.PI * 0.9, Math.PI * 2.1);
-  ctx.stroke();
-  // The body, swinging from the hook.
+  // No hook above the dome: the round bell reads as centred on the point it was placed at,
+  // not as hanging from it.
+  // The body, swinging from its own centre.
   const swingAngle = Math.sin(bell.phase * 15) * bell.swing * 0.4;
   ctx.rotate(swingAngle);
   const g = ctx.createLinearGradient(-11, 0, 11, 0);

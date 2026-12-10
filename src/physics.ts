@@ -87,19 +87,23 @@ function hoopFields(f: Fish, w: World, dt: number): void {
   }
 }
 
-/** Bells tinkle when a fish passes within reach — at most once every 0.7 seconds each. */
+/** A bell rings when a fish enters its reach — per fish, with no cooldown between fish.
+ *  Several fish in one bell, several rings; a fish loitering in one bell rings it once
+ *  until it swims out and back in. */
 function bells(f: Fish, w: World): void {
+  const inside: number[] = [];
   for (const item of w.level.items) {
     if (item.kind !== 'bell') continue;
-    if (w.time - item.lastRung <= 0.7) continue;
     if (Math.hypot(f.x - item.x, f.y - item.y) >= 30 + f.r * 0.5) continue;
-    item.lastRung = w.time;
+    inside.push(item.id);
+    if (f.bellsIn.includes(item.id)) continue;
     item.swing = 1;
     item.phase = 0;
     const note = NOTES[item.note];
     if (note !== undefined) w.sound.bell(note.freq);
     burst(w.particles, 'spark', item.x, item.y - 6, 7, 130);
   }
+  f.bellsIn = inside;
 }
 
 function integrate(f: Fish, w: World, h: number): void {

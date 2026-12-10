@@ -118,11 +118,20 @@ export class Ui {
     this.soundButton.title = muted ? 'Sound is muted — click to unmute' : 'Sound on — click to mute';
   }
 
-  /** The toolbar sits under the playground: bottom of the window in landscape, above the tank in portrait. */
-  positionToolbar(landscape: boolean, tankHeight: number): void {
-    this.toolbar.style.left = '50%';
-    this.toolbar.style.transform = 'translateX(-50%)';
-    this.toolbar.style.bottom = landscape ? '12px' : `${Math.round(tankHeight + 12)}px`;
+  /** Landscape floats the pill at the bottom edge; portrait docks it as the footer bar. */
+  positionToolbar(docked: boolean): void {
+    this.toolbar.classList.toggle('docked', docked);
+    if (docked) {
+      this.toolbar.style.left = '0';
+      this.toolbar.style.right = '0';
+      this.toolbar.style.transform = 'none';
+      this.toolbar.style.bottom = '0';
+    } else {
+      this.toolbar.style.left = '50%';
+      this.toolbar.style.right = '';
+      this.toolbar.style.transform = 'translateX(-50%)';
+      this.toolbar.style.bottom = '12px';
+    }
   }
 
   showPicker(sx: number, sy: number, current: number, onPick: (note: number) => void): void {

@@ -14,6 +14,8 @@ export type Zones = {
   tank: Rect;
   /** The water itself, inside the glass, below the rim. */
   water: Rect;
+  /** Height of the docked footer toolbar in portrait; 0 in landscape, where it floats. */
+  barH: number;
 };
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -31,19 +33,21 @@ export function computeZones(w: number, h: number, dpr: number): Zones {
     const glass = 10;
     const rim = 26;
     const water: Rect = { x: tank.x + glass, y: tank.y + rim, w: tw - glass * 2, h: tank.h - rim - glass };
-    return { w, h, dpr, orientation, dispenser, playground, tank, water };
+    return { w, h, dpr, orientation, dispenser, playground, tank, water, barH: 0 };
   }
 
-  // Portrait: dispenser docked on top, tank along the bottom sixth, playground between.
+  // Portrait: dispenser docked on top, the toolbar's footer bar at the very bottom,
+  // the tank along the sixth just above it, and the playground between.
+  const barH = 48;
   const dh = clamp(h * 0.14, 84, 132);
   const th = Math.max(h / 6, 72);
   const dispenser: Rect = { x: 0, y: 0, w, h: dh };
-  const tank: Rect = { x: 0, y: h - th, w, h: th };
-  const playground: Rect = { x: 0, y: dh, w, h: h - dh - th };
+  const tank: Rect = { x: 0, y: h - barH - th, w, h: th };
+  const playground: Rect = { x: 0, y: dh, w, h: h - dh - th - barH };
   const glass = 8;
   const rim = 16;
   const water: Rect = { x: tank.x + glass, y: tank.y + rim, w: w - glass * 2, h: th - rim - glass };
-  return { w, h, dpr, orientation, dispenser, playground, tank, water };
+  return { w, h, dpr, orientation, dispenser, playground, tank, water, barH };
 }
 
 export const inRect = (r: Rect, x: number, y: number, pad = 0): boolean =>

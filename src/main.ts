@@ -86,7 +86,7 @@ function applyZones(next: Zones): void {
     }
   }
   snowfall.resize(next.w, next.h);
-  ui.positionToolbar(next.orientation === 'landscape', next.tank.h);
+  ui.positionToolbar(next.orientation === 'portrait');
 }
 
 function resize(): void {
@@ -133,7 +133,7 @@ function hopper(): { cx: number; cy: number; r: number } {
 type Drag =
   | { mode: 'stroke'; points: Point[]; startX: number; startY: number; moved: boolean }
   | { mode: 'rotate'; hoop: Hoop }
-  | { mode: 'erase'; erased: Set<Item> };
+  | { mode: 'erase'; removed: Set<Item>; added: Set<Item>; last: Point };
 
 let drag: Drag | null = null;
 let tapAt: { x: number; y: number; t: number } | null = null;
@@ -151,10 +151,18 @@ function openBellPicker(bell: Bell): void {
   });
 }
 
-function eraseAt(p: Point, erased: Set<Item>): void {
-  for (const item of level.eraseAt(p.x, p.y)) {
-    level.removeItem(item);
-    erased.add(item);
+/** One erase step: cut everything under the path from `from` to `to`, live, and remember it. */
+function eraseStep(from: Point | null, to: Point, removed: Set<Item>, added: Set<Item>): void {
+  const steps = from === null ? 1 : Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 8));
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const x = from === null ? to.x : from.x + (to.x - from.x) * t;
+    const y = from === null ? to.y : from.y + (to.y - from.y) * t;
+    const cut = level.eraseAt(x, y);
+    if (cut.removed.length === 0 && cut.added.length === 0) continue;
+    level.applyErase(cut.removed, cut.added);
+    for (const item of cut.removed) removed.add(item);
+    for (const item of cut.added) added.add(item);
   }
 }
 
@@ -206,9 +214,10 @@ canvas.addEventListener('pointerdown', (e) => {
     if (bell !== null) openBellPicker(bell);
     else openBellPicker(level.addBell(p.x, p.y, 0));
   } else {
-    const erased = new Set<Item>();
-    eraseAt(p, erased);
-    drag = { mode: 'erase', erased };
+    const removed = new Set<Item>();
+    const added = new Set<Item>();
+    eraseStep(null, p, removed, added);
+    drag = { mode: 'erase', removed, added, last: p };
   }
 });
 
@@ -226,7 +235,8 @@ canvas.addEventListener('pointermove', (e) => {
   } else if (drag.mode === 'rotate') {
     drag.hoop.angle = Math.atan2(p.y - drag.hoop.y, p.x - drag.hoop.x);
   } else {
-    eraseAt(p, drag.erased);
+    eraseStep(drag.last, p, drag.removed, drag.added);
+    drag.last = p;
   }
 });
 
@@ -245,8 +255,8 @@ function endDrag(e: PointerEvent): void {
     if (drag.points.length >= 2 && len > 10) level.addWall(drag.points, WALL_WIDTH);
     if (quick && !drag.moved) tryNudge(p);
   } else if (drag.mode === 'erase') {
-    level.recordRemoval([...drag.erased]);
-    if (quick && drag.erased.size === 0) tryNudge(p);
+    level.recordErase([...drag.removed], [...drag.added]);
+    if (quick && drag.removed.size === 0 && drag.added.size === 0) tryNudge(p);
   }
   drag = null;
   tapAt = null;
