@@ -45,6 +45,7 @@ export class Ui {
   private askHandler: (() => void) | null = null;
   private helpBox: HTMLElement;
   private helpBubble: HTMLButtonElement;
+  private isMuted = false;
 
   constructor(hooks: UiHooks) {
     const bar = document.createElement('div');
@@ -96,7 +97,10 @@ export class Ui {
     sound.title = 'Sound on — click to mute';
     sound.setAttribute('aria-label', 'Sound');
     sound.setAttribute('aria-pressed', 'true');
-    sound.addEventListener('click', () => hooks.onMute(sound.getAttribute('aria-pressed') !== 'true'));
+    sound.addEventListener('click', () => {
+      this.isMuted = !this.isMuted;
+      hooks.onMute(this.isMuted);
+    });
     bar.append(sound);
     this.soundButton = sound;
 
@@ -214,6 +218,7 @@ export class Ui {
   }
 
   setMuted(muted: boolean): void {
+    this.isMuted = muted;
     this.soundButton.classList.toggle('muted', muted);
     this.soundButton.setAttribute('aria-pressed', String(!muted));
     this.soundButton.title = muted ? 'Sound is muted — click to unmute' : 'Sound on — click to mute';
