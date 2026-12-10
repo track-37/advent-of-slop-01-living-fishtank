@@ -1,10 +1,12 @@
 // The page starts here: a stage with a dispenser, a playground and a tank, and a loop that will fill them.
 import { computeZones, roundRectPath, type Zones } from './layout';
 
-const canvas = document.querySelector<HTMLCanvasElement>('#stage');
-if (canvas === null) throw new Error('Missing #stage in index.html');
-const ctx = canvas.getContext('2d');
-if (ctx === null) throw new Error('The canvas has no 2d context');
+const canvasEl = document.querySelector<HTMLCanvasElement>('#stage');
+if (canvasEl === null) throw new Error('Missing #stage in index.html');
+const canvas: HTMLCanvasElement = canvasEl;
+const context = canvas.getContext('2d');
+if (context === null) throw new Error('The canvas has no 2d context');
+const ctx: CanvasRenderingContext2D = context;
 
 let zones: Zones = computeZones(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
 
