@@ -274,6 +274,9 @@ window.addEventListener('keydown', (e) => {
 
 let time = 0;
 let last = performance.now();
+const params = new URLSearchParams(window.location.search);
+/** `freeze` holds the fish still — the preview picture is made with the demo scene, frozen. */
+const frozen = params.has('freeze');
 
 function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.05);
@@ -283,11 +286,13 @@ function frame(now: number): void {
   world.time = time;
 
   stepLevel(level, dt);
-  stepFishes(world, dt);
-  for (const f of fishes) {
-    if (f.state === 'resident') stepResident(f, world, dt);
+  if (!frozen) {
+    stepFishes(world, dt);
+    for (const f of fishes) {
+      if (f.state === 'resident') stepResident(f, world, dt);
+    }
+    stepParticles(particles, dt, zones.h);
   }
-  stepParticles(particles, dt, zones.h);
   snowfall.step(dt, zones.w, zones.h);
   launchAnim = Math.max(0, launchAnim - dt);
   if (!firstSplash && fishes.some((f) => f.state === 'resident')) firstSplash = true;
@@ -608,4 +613,4 @@ function seedDemo(): void {
   fishes.push(spawnFish(p.x + p.w * 0.55, p.y + p.h * 0.55, 70, 130));
 }
 
-if (new URLSearchParams(window.location.search).has('demo')) seedDemo();
+if (params.has('demo')) seedDemo();
