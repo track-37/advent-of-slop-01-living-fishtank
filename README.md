@@ -47,15 +47,20 @@ Play it: <https://track-37.github.io/advent-of-slop-01-living-fishtank/>
 ## Sources
 
 Nothing external. Every picture and every sound is computed in the browser at runtime; the page
-loads no external data, pictures or audio. `public/preview.png` is a screenshot of the page itself.
+loads no external data, pictures or audio.
+
+`public/preview.png` is the one exception, and it is a picture rather than a screenshot: a
+stylised thumbnail — a scared guppy diving at a struck bell, snowflake corners and all — drawn as
+standalone SVG by `tools/make-thumbnail.mjs` and rendered to PNG with a headless browser
+(Playwright was used). It is the share picture; the page itself still draws everything live.
 
 ## How it was made
 
 - Agent: [OpenCode](https://opencode.ai), in one session.
 - Model: Qwen 4 (`qwen4-35b`), provider `strata`.
-- Tokens, as of the final push of this entry: 86,742 in, 51,431 out, 115,781 reasoning, 10,068,291
-  read from cache. (Counted from the session log; the numbers kept moving while this page was
-  being rewritten.)
+- Tokens, as of the final push of this entry: 108,424 in, 107,592 out, 202,264 reasoning,
+  42,864,536 read from cache. (Counted from the session log; the numbers kept moving while this
+  page was being rewritten.)
 
 ```sh
 pnpm install
