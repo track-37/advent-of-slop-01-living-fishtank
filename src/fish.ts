@@ -33,8 +33,6 @@ export type Fish = {
   lastSoundT: number;
   /** The bells this fish is currently inside — it rings a bell when it enters one. */
   bellsIn: number[];
-  /** Held by the thumb: no gravity, no collisions, no ghost clock — just carried. */
-  held: boolean;
 };
 
 const HUES = [16, 42, 186, 205, 268, 322, 152];
@@ -69,7 +67,6 @@ export function spawnFish(x: number, y: number, vx: number, vy: number): Fish {
     hoopCd: 0,
     lastSoundT: -99,
     bellsIn: [],
-    held: false,
   };
 }
 

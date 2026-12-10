@@ -18,10 +18,10 @@ const ERASER_ICON =
   '<path d="M9.2 7.6l7.2 7.2" stroke="rgba(0,0,0,0.4)" stroke-width="1.6" fill="none"/>' +
   '</svg>';
 
-/** A four-way move cross: the thumb picks fish up and carries them, no drawing involved. */
-const MOVE_ICON =
+/** A pointing hand: the thumb tool pushes guppies around with a swipe of the finger. */
+const HAND_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true">' +
-  '<path fill="currentColor" d="M12 2l3.2 3.2h-2.1v5.6h5.6V8.7L22 12l-3.3 3.3v-2.1h-5.6v5.6h2.1L12 22l-3.2-3.2h2.1v-5.6H5.3v2.1L2 12l3.3-3.3v2.1h5.6V5.2H8.8z"/>' +
+  '<path fill="currentColor" d="M10 2.2a2 2 0 0 1 2 2V12h4.6a2 2 0 0 1 2 2.3l-.9 5.4a2.2 2.2 0 0 1-2.2 1.8H9.6a2.2 2.2 0 0 1-1.7-.9l-3.5-4.6a1.7 1.7 0 0 1 1.3-2.7c.5 0 1 .2 1.4.7l.9 1.1V4.2a2 2 0 0 1 2-2z"/>' +
   '</svg>';
 
 const TOOL_BUTTONS: ToolButton[] = [
@@ -29,7 +29,7 @@ const TOOL_BUTTONS: ToolButton[] = [
   { glyph: '◎', label: 'Booster hoops — click to place, drag the sides to aim the arrows', tool: 'hoop' },
   { glyph: '♪', label: 'Bells — click to place, pick the note it rings', tool: 'bell' },
   { glyph: '⌫', label: 'Eraser — cut parts off the snow, or take bells and hoops apart', tool: 'erase', icon: ERASER_ICON },
-  { glyph: '✥', label: 'Thumb — pick up guppies and carry them, even through the water', tool: 'thumb', icon: MOVE_ICON },
+  { glyph: '☝', label: 'Thumb — push guppies around with a swipe of the finger, even through the water', tool: 'thumb', icon: HAND_ICON },
 ];
 
 export class Ui {
@@ -176,7 +176,7 @@ export class Ui {
       ['◎', 'Booster hoops — click to place, then drag the sides to aim the arrows. With them, against them, tail-first.'],
       ['♪', 'Bells — click to place and pick the note; every guppy that swims past rings it.'],
       ['⌫', 'Eraser — cut pieces off the snow, or take bells and hoops apart. One undo puts it all back.'],
-      ['✥', 'Thumb — pick up guppies and carry them anywhere, even through the water. Nothing gets drawn or broken.'],
+      ['☝', 'Thumb — push guppies around with a swipe of the finger, even through the water. Nothing gets drawn or broken.'],
       ['·', 'Click the dispenser to release another guppy, as many as you like.'],
       ['·', 'A quick tap near a flying guppy nudges it. Miss the tank and it is gone; loiter a minute and it ghosts away.'],
       ['·', 'Keys 1–5 pick tools, Ctrl+Z undoes, H opens this help again.'],

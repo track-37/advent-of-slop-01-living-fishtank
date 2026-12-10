@@ -51,7 +51,7 @@ const ui = new Ui({
   onUndo: () => level.undo(),
   onClear: () => {
     if (level.items.length === 0) return;
-    ui.askConfirm('Clear the whole contraption? Undo will bring it back.', () => level.clear());
+    ui.askConfirm('Clear the whole contraption?', () => level.clear());
   },
   onMute: (muted) => {
     sound.setMuted(muted);
@@ -152,7 +152,7 @@ type Drag =
   | { mode: 'stroke'; points: Point[]; startX: number; startY: number; moved: boolean }
   | { mode: 'rotate'; hoop: Hoop }
   | { mode: 'erase'; removed: Set<Item>; added: Set<Item>; last: Point }
-  | { mode: 'thumb'; fish: Fish; last: Point; lastT: number };
+  | { mode: 'thumb'; last: Point; lastT: number };
 
 let drag: Drag | null = null;
 let tapAt: { x: number; y: number; t: number } | null = null;
@@ -211,19 +211,37 @@ function tryNudge(p: Point): void {
   burst(particles, 'pop', p.x, p.y, 3, 60);
 }
 
-/** The guppy under a point, for the thumb: flying or resident, ghosts included in nobody's carry list. */
-function grabFish(p: Point): Fish | null {
-  let best: Fish | null = null;
-  let bd = 34;
-  for (const f of fishes) {
-    if (f.state !== 'flying' && f.state !== 'resident') continue;
-    const d = Math.hypot(f.x - p.x, f.y - p.y);
-    if (d < bd) {
-      bd = d;
-      best = f;
+/** A pointing-hand cursor for the thumb tool, so the finger reads as a finger. */
+const HAND_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24">' +
+    '<path d="M10 2.2a2 2 0 0 1 2 2V12h4.6a2 2 0 0 1 2 2.3l-.9 5.4a2.2 2.2 0 0 1-2.2 1.8H9.6a2.2 2.2 0 0 1-1.7-.9l-3.5-4.6a1.7 1.7 0 0 1 1.3-2.7c.5 0 1 .2 1.4.7l.9 1.1V4.2a2 2 0 0 1 2-2z" fill="#ffffff" stroke="#101418" stroke-width="1.4"/></svg>',
+)}") 5 3, pointer`;
+
+/** A swipe of the thumb: every guppy near the path gets pushed along it, and shooed away from the finger. */
+function pushFishes(from: Point, to: Point): void {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy);
+  const steps = Math.max(1, Math.ceil(len / 10));
+  const stepLen = len / steps;
+  const impulse = Math.min(stepLen, 34) * 1.2;
+  const ux = len < 0.001 ? 0 : dx / len;
+  const uy = len < 0.001 ? 0 : dy / len;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const x = from.x + dx * t;
+    const y = from.y + dy * t;
+    for (const f of fishes) {
+      if (f.state !== 'flying' && f.state !== 'resident') continue;
+      const d = Math.hypot(f.x - x, f.y - y);
+      if (d > 44) continue;
+      f.vx += ux * impulse;
+      f.vy += uy * impulse;
+      const inv = 1 / Math.max(8, d);
+      f.vx += (f.x - x) * inv * 26;
+      f.vy += (f.y - y) * inv * 26;
     }
   }
-  return best;
 }
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -235,6 +253,12 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (inRect(zones.dispenser, p.x, p.y, 4)) {
     launch();
+    return;
+  }
+  // The thumb pushes anywhere — the tank included; the other tools need the playground.
+  if (tool === 'thumb') {
+    drag = { mode: 'thumb', last: p, lastT: e.timeStamp };
+    canvas.style.cursor = HAND_CURSOR;
     return;
   }
   if (!inRect(zones.playground, p.x, p.y)) return;
@@ -257,15 +281,6 @@ canvas.addEventListener('pointerdown', (e) => {
     const bell = level.hitBell(p.x, p.y);
     if (bell !== null) openBellPicker(bell);
     else openBellPicker(level.addBell(p.x, p.y, 0));
-  } else if (tool === 'thumb') {
-    const fish = grabFish(p);
-    if (fish !== null) {
-      fish.held = true;
-      fish.vx = 0;
-      fish.vy = 0;
-      drag = { mode: 'thumb', fish, last: p, lastT: e.timeStamp };
-      canvas.style.cursor = 'grabbing';
-    }
   } else {
     const removed = new Set<Item>();
     const added = new Set<Item>();
@@ -278,7 +293,7 @@ canvas.addEventListener('pointermove', (e) => {
   const p0 = pos(e);
   if (aim) aimAt = p0;
   if (drag === null) {
-    if (tool === 'thumb' && grabFish(p0) !== null) canvas.style.cursor = 'grab';
+    if (tool === 'thumb') canvas.style.cursor = HAND_CURSOR;
     else canvas.style.cursor = inRect(zones.dispenser, p0.x, p0.y, 4) ? 'pointer' : 'crosshair';
     return;
   }
@@ -290,14 +305,7 @@ canvas.addEventListener('pointermove', (e) => {
   } else if (drag.mode === 'rotate') {
     drag.hoop.angle = Math.atan2(p.y - drag.hoop.y, p.x - drag.hoop.x);
   } else if (drag.mode === 'thumb') {
-    const f = drag.fish;
-    f.x = Math.min(Math.max(p.x, f.r), zones.w - f.r);
-    f.y = Math.min(Math.max(p.y, f.r), zones.h - f.r);
-    const dt = (e.timeStamp - drag.lastT) / 1000;
-    if (dt > 0.001) {
-      f.vx = Math.max(-600, Math.min(600, ((p.x - drag.last.x) / dt) * 0.6));
-      f.vy = Math.max(-600, Math.min(600, ((p.y - drag.last.y) / dt) * 0.6));
-    }
+    pushFishes(drag.last, p);
     drag.last = p;
     drag.lastT = e.timeStamp;
   } else {
@@ -323,10 +331,6 @@ function endDrag(e: PointerEvent): void {
   } else if (drag.mode === 'erase') {
     level.recordErase([...drag.removed], [...drag.added]);
     if (quick && drag.removed.size === 0 && drag.added.size === 0) tryNudge(p);
-  } else if (drag.mode === 'thumb') {
-    // Released: the carried guppy keeps the velocity of the hand, so it can be tossed.
-    drag.fish.held = false;
-    canvas.style.cursor = 'grab';
   }
   drag = null;
   tapAt = null;

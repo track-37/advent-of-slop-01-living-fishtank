@@ -89,11 +89,12 @@ export class Level {
       const i = this.items.indexOf(action.item);
       if (i >= 0) this.items.splice(i, 1);
     } else {
-      for (const item of action.removed) {
+      // Undo a replace by inverting it: the fragments out, the originals back in.
+      for (const item of action.added) {
         const i = this.items.indexOf(item);
         if (i >= 0) this.items.splice(i, 1);
       }
-      this.items.push(...action.added);
+      this.items.push(...action.removed);
     }
     this.segs = null;
   }

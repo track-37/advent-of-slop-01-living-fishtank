@@ -40,11 +40,6 @@ export function stepFishes(w: World, dt: number): void {
 }
 
 function stepFlying(f: Fish, w: World, dt: number): void {
-  if (f.held) {
-    // In the thumb's grip: the wiggle carries on, everything else waits.
-    updateAppearance(f, dt);
-    return;
-  }
   if (f.state === 'gone') {
     f.goneT += dt * 2.4;
     f.y += 130 * dt;
