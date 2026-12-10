@@ -90,14 +90,29 @@ function applyZones(next: Zones): void {
 }
 
 function resize(): void {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
+  // The canvas's own rendered box is the one truth: backing store, world coordinates and
+  // pointer maths all derive from it, so no browser's idea of 100vh can stretch the paint
+  // away from the pointer. (On mobile, 100vh is the large viewport — bigger than what
+  // window.innerHeight reports — and sizing by it silently scales everything vertically.)
   const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
   applyZones(computeZones(w, h, dpr));
 }
 window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', resize);
+const vv = window.visualViewport;
+if (vv !== null) {
+  vv.addEventListener('resize', resize);
+  vv.addEventListener('scroll', resize);
+}
+// And if anything else reshapes the canvas — a CSS change, a layout shift, a fold of the
+// browser chrome — the backing store follows it, so paint and pointer never disagree.
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(() => resize()).observe(canvas);
+}
 resize();
 
 // ---------------------------------------------------------------- the dispenser
