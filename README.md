@@ -12,11 +12,13 @@ Play it: <https://track-37.github.io/advent-of-slop-01-living-fishtank/>
 
 ## Playing
 
-- The toolbar (keys `1`–`4` too): `❄` **snow walls** — drag to draw slippery ridges; `◎`
+- The toolbar (keys `1`–`5` too): `❄` **snow walls** — drag to draw slippery ridges; `◎`
   **booster hoops** — click to place, then drag the sides to rotate the arrows around it; `♪`
-  **bells** — click to place and pick the note it rings (tap a placed bell to re-tune); `⌫`
-  **eraser** — drag over the contraption to take it apart. Plus undo `↶` (`Ctrl+Z`), clear `✕`,
-  and a sound toggle.
+  **bells** — click to place and pick the note it rings (tap a placed bell to re-tune); the
+  **eraser** — cut pieces off the snow, or take bells and hoops apart; the **thumb** — pick up
+  guppies and carry them anywhere, even through the water, without drawing or breaking anything.
+  Plus undo `↶` (`Ctrl+Z`), clear `✕` — which asks first — and a sound toggle.
+- A short **help** opens on a tab's first load and minimises to a `?` bubble; `H` brings it back.
 - Click or tap the **dispenser**: it releases another guppy — as many as it gets clicked, each with
   a pop and minimal momentum.
 - A quick tap near a flying fish (with the wall or eraser tool) gives it a gentle push.

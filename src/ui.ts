@@ -18,11 +18,18 @@ const ERASER_ICON =
   '<path d="M9.2 7.6l7.2 7.2" stroke="rgba(0,0,0,0.4)" stroke-width="1.6" fill="none"/>' +
   '</svg>';
 
+/** A four-way move cross: the thumb picks fish up and carries them, no drawing involved. */
+const MOVE_ICON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+  '<path fill="currentColor" d="M12 2l3.2 3.2h-2.1v5.6h5.6V8.7L22 12l-3.3 3.3v-2.1h-5.6v5.6h2.1L12 22l-3.2-3.2h2.1v-5.6H5.3v2.1L2 12l3.3-3.3v2.1h5.6V5.2H8.8z"/>' +
+  '</svg>';
+
 const TOOL_BUTTONS: ToolButton[] = [
   { glyph: '❄', label: 'Snow walls — draw slippery ridges for guppies to slide on', tool: 'wall' },
   { glyph: '◎', label: 'Booster hoops — click to place, drag the sides to aim the arrows', tool: 'hoop' },
   { glyph: '♪', label: 'Bells — click to place, pick the note it rings', tool: 'bell' },
   { glyph: '⌫', label: 'Eraser — cut parts off the snow, or take bells and hoops apart', tool: 'erase', icon: ERASER_ICON },
+  { glyph: '✥', label: 'Thumb — pick up guppies and carry them, even through the water', tool: 'thumb', icon: MOVE_ICON },
 ];
 
 export class Ui {
@@ -33,6 +40,11 @@ export class Ui {
   private chips: HTMLButtonElement[] = [];
   private open = false;
   private pickHandler: ((note: number) => void) | null = null;
+  private askBox: HTMLElement;
+  private askMessage: HTMLElement;
+  private askHandler: (() => void) | null = null;
+  private helpBox: HTMLElement;
+  private helpBubble: HTMLButtonElement;
 
   constructor(hooks: UiHooks) {
     const bar = document.createElement('div');
@@ -110,6 +122,87 @@ export class Ui {
 
     document.body.append(bar, picker);
     this.picker = picker;
+
+    // The "are you sure?" for clearing: small, centred, and only ever for the clear button.
+    const ask = document.createElement('div');
+    ask.id = 'ask';
+    ask.hidden = true;
+    ask.setAttribute('role', 'alertdialog');
+    const askText = document.createElement('p');
+    askText.id = 'askText';
+    const askRow = document.createElement('div');
+    askRow.className = 'row';
+    const keep = document.createElement('button');
+    keep.type = 'button';
+    keep.textContent = 'Keep drawing';
+    keep.addEventListener('click', () => this.hideAsk());
+    const yes = document.createElement('button');
+    yes.type = 'button';
+    yes.className = 'yes';
+    yes.textContent = 'Clear it';
+    yes.addEventListener('click', () => {
+      const handler = this.askHandler;
+      this.hideAsk();
+      handler?.();
+    });
+    askRow.append(keep, yes);
+    ask.append(askText, askRow);
+    document.body.append(ask);
+    this.askBox = ask;
+    this.askMessage = askText;
+
+    // The help menu: open on a tab's first load, minimises to a little bubble, and remembers
+    // for the rest of the visit.
+    const help = document.createElement('div');
+    help.id = 'help';
+    help.hidden = true;
+    help.setAttribute('role', 'dialog');
+    help.setAttribute('aria-label', 'How the machine works');
+    const head = document.createElement('div');
+    head.className = 'head';
+    const title = document.createElement('h2');
+    title.textContent = 'The guppy machine, briefly';
+    const min = document.createElement('button');
+    min.type = 'button';
+    min.className = 'min';
+    min.textContent = '—';
+    min.title = 'Minimise the help';
+    min.setAttribute('aria-label', 'Minimise help');
+    min.addEventListener('click', () => this.minimiseHelp());
+    head.append(title, min);
+    const list = document.createElement('ul');
+    const lines: [string, string][] = [
+      ['❄', 'Snow walls — drag to draw slippery ridges; guppies slide along them.'],
+      ['◎', 'Booster hoops — click to place, then drag the sides to aim the arrows. With them, against them, tail-first.'],
+      ['♪', 'Bells — click to place and pick the note; every guppy that swims past rings it.'],
+      ['⌫', 'Eraser — cut pieces off the snow, or take bells and hoops apart. One undo puts it all back.'],
+      ['✥', 'Thumb — pick up guppies and carry them anywhere, even through the water. Nothing gets drawn or broken.'],
+      ['·', 'Click the dispenser to release another guppy, as many as you like.'],
+      ['·', 'A quick tap near a flying guppy nudges it. Miss the tank and it is gone; loiter a minute and it ghosts away.'],
+      ['·', 'Keys 1–5 pick tools, Ctrl+Z undoes, H opens this help again.'],
+    ];
+    for (const [glyph, text] of lines) {
+      const li = document.createElement('li');
+      const b = document.createElement('b');
+      b.textContent = glyph;
+      li.append(b, ` ${text}`);
+      list.append(li);
+    }
+    help.append(head, list);
+    const bubble = document.createElement('button');
+    bubble.type = 'button';
+    bubble.id = 'helpBubble';
+    bubble.hidden = true;
+    bubble.textContent = '?';
+    bubble.title = 'How the machine works';
+    bubble.setAttribute('aria-label', 'Open help');
+    bubble.addEventListener('click', () => this.openHelp());
+    document.body.append(help, bubble);
+    this.helpBox = help;
+    this.helpBubble = bubble;
+
+    if (sessionStorage.getItem('fishtank-help') !== 'closed') this.openHelp();
+    else this.helpBubble.hidden = false;
   }
 
   setTool(tool: Tool): void {
@@ -140,6 +233,46 @@ export class Ui {
       this.toolbar.style.transform = 'translateX(-50%)';
       this.toolbar.style.bottom = '12px';
     }
+    // The help bubble tucks in above the docked footer when there is one.
+    this.helpBubble.style.left = '12px';
+    this.helpBubble.style.bottom = docked ? '60px' : '12px';
+  }
+
+  /** The "are you sure?" for destructive buttons. */
+  askConfirm(message: string, onYes: () => void): void {
+    this.askMessage.textContent = message;
+    this.askHandler = onYes;
+    this.askBox.hidden = false;
+  }
+
+  hideAsk(): void {
+    if (this.askBox.hidden) return;
+    this.askBox.hidden = true;
+    this.askHandler = null;
+  }
+
+  get askOpen(): boolean {
+    return !this.askBox.hidden;
+  }
+
+  openHelp(): void {
+    this.helpBox.hidden = false;
+    this.helpBubble.hidden = true;
+  }
+
+  minimiseHelp(): void {
+    this.helpBox.hidden = true;
+    this.helpBubble.hidden = false;
+    sessionStorage.setItem('fishtank-help', 'closed');
+  }
+
+  toggleHelp(): void {
+    if (this.helpBox.hidden) this.openHelp();
+    else this.minimiseHelp();
+  }
+
+  get helpOpen(): boolean {
+    return !this.helpBox.hidden;
   }
 
   showPicker(sx: number, sy: number, current: number, onPick: (note: number) => void): void {

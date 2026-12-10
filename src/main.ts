@@ -49,7 +49,10 @@ const ui = new Ui({
     ui.hidePicker();
   },
   onUndo: () => level.undo(),
-  onClear: () => level.clear(),
+  onClear: () => {
+    if (level.items.length === 0) return;
+    ui.askConfirm('Clear the whole contraption? Undo will bring it back.', () => level.clear());
+  },
   onMute: (muted) => {
     sound.setMuted(muted);
     ui.setMuted(muted);
@@ -148,7 +151,8 @@ function hopper(): { cx: number; cy: number; r: number } {
 type Drag =
   | { mode: 'stroke'; points: Point[]; startX: number; startY: number; moved: boolean }
   | { mode: 'rotate'; hoop: Hoop }
-  | { mode: 'erase'; removed: Set<Item>; added: Set<Item>; last: Point };
+  | { mode: 'erase'; removed: Set<Item>; added: Set<Item>; last: Point }
+  | { mode: 'thumb'; fish: Fish; last: Point; lastT: number };
 
 let drag: Drag | null = null;
 let tapAt: { x: number; y: number; t: number } | null = null;
@@ -207,6 +211,21 @@ function tryNudge(p: Point): void {
   burst(particles, 'pop', p.x, p.y, 3, 60);
 }
 
+/** The guppy under a point, for the thumb: flying or resident, ghosts included in nobody's carry list. */
+function grabFish(p: Point): Fish | null {
+  let best: Fish | null = null;
+  let bd = 34;
+  for (const f of fishes) {
+    if (f.state !== 'flying' && f.state !== 'resident') continue;
+    const d = Math.hypot(f.x - p.x, f.y - p.y);
+    if (d < bd) {
+      bd = d;
+      best = f;
+    }
+  }
+  return best;
+}
+
 canvas.addEventListener('pointerdown', (e) => {
   sound.unlock();
   const p = pos(e);
@@ -238,6 +257,15 @@ canvas.addEventListener('pointerdown', (e) => {
     const bell = level.hitBell(p.x, p.y);
     if (bell !== null) openBellPicker(bell);
     else openBellPicker(level.addBell(p.x, p.y, 0));
+  } else if (tool === 'thumb') {
+    const fish = grabFish(p);
+    if (fish !== null) {
+      fish.held = true;
+      fish.vx = 0;
+      fish.vy = 0;
+      drag = { mode: 'thumb', fish, last: p, lastT: e.timeStamp };
+      canvas.style.cursor = 'grabbing';
+    }
   } else {
     const removed = new Set<Item>();
     const added = new Set<Item>();
@@ -250,7 +278,8 @@ canvas.addEventListener('pointermove', (e) => {
   const p0 = pos(e);
   if (aim) aimAt = p0;
   if (drag === null) {
-    canvas.style.cursor = inRect(zones.dispenser, p0.x, p0.y, 4) ? 'pointer' : 'crosshair';
+    if (tool === 'thumb' && grabFish(p0) !== null) canvas.style.cursor = 'grab';
+    else canvas.style.cursor = inRect(zones.dispenser, p0.x, p0.y, 4) ? 'pointer' : 'crosshair';
     return;
   }
   const p = p0;
@@ -260,6 +289,17 @@ canvas.addEventListener('pointermove', (e) => {
     if (Math.hypot(p.x - drag.startX, p.y - drag.startY) > 4) drag.moved = true;
   } else if (drag.mode === 'rotate') {
     drag.hoop.angle = Math.atan2(p.y - drag.hoop.y, p.x - drag.hoop.x);
+  } else if (drag.mode === 'thumb') {
+    const f = drag.fish;
+    f.x = Math.min(Math.max(p.x, f.r), zones.w - f.r);
+    f.y = Math.min(Math.max(p.y, f.r), zones.h - f.r);
+    const dt = (e.timeStamp - drag.lastT) / 1000;
+    if (dt > 0.001) {
+      f.vx = Math.max(-600, Math.min(600, ((p.x - drag.last.x) / dt) * 0.6));
+      f.vy = Math.max(-600, Math.min(600, ((p.y - drag.last.y) / dt) * 0.6));
+    }
+    drag.last = p;
+    drag.lastT = e.timeStamp;
   } else {
     eraseStep(drag.last, p, drag.removed, drag.added);
     drag.last = p;
@@ -283,6 +323,10 @@ function endDrag(e: PointerEvent): void {
   } else if (drag.mode === 'erase') {
     level.recordErase([...drag.removed], [...drag.added]);
     if (quick && drag.removed.size === 0 && drag.added.size === 0) tryNudge(p);
+  } else if (drag.mode === 'thumb') {
+    // Released: the carried guppy keeps the velocity of the hand, so it can be tossed.
+    drag.fish.held = false;
+    canvas.style.cursor = 'grab';
   }
   drag = null;
   tapAt = null;
@@ -291,8 +335,8 @@ canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
 
 window.addEventListener('keydown', (e) => {
-  if (e.key >= '1' && e.key <= '4') {
-    const tools: Tool[] = ['wall', 'hoop', 'bell', 'erase'];
+  if (e.key >= '1' && e.key <= '5') {
+    const tools: Tool[] = ['wall', 'hoop', 'bell', 'erase', 'thumb'];
     const t = tools[Number(e.key) - 1];
     if (t !== undefined) {
       tool = t;
@@ -301,8 +345,12 @@ window.addEventListener('keydown', (e) => {
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault();
     level.undo();
+  } else if (e.key === 'h' || e.key === '?') {
+    ui.toggleHelp();
   } else if (e.key === 'Escape') {
-    ui.hidePicker();
+    if (ui.askOpen) ui.hideAsk();
+    else if (ui.pickerOpen) ui.hidePicker();
+    else if (ui.helpOpen) ui.minimiseHelp();
   }
 });
 

@@ -3,7 +3,7 @@
 
 export type Point = { x: number; y: number };
 
-export type Tool = 'wall' | 'hoop' | 'bell' | 'erase';
+export type Tool = 'wall' | 'hoop' | 'bell' | 'erase' | 'thumb';
 
 export type Wall = { kind: 'wall'; id: number; points: Point[]; width: number };
 export type Hoop = { kind: 'hoop'; id: number; x: number; y: number; r: number; angle: number; flash: number };

@@ -6,6 +6,10 @@ import { burst } from './particles';
 import type { World } from './physics';
 
 export function stepResident(f: Fish, w: World, dt: number): void {
+  if (f.held) {
+    updateAppearance(f, dt);
+    return;
+  }
   const water = w.zones.water;
 
   f.bubbleT -= dt;

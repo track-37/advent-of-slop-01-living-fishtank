@@ -133,6 +133,109 @@
         background: #c99a3c;
         color: #191308;
       }
+      #help {
+        position: fixed;
+        z-index: 12;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: min(440px, calc(100vw - 24px));
+        max-height: min(72vh, 560px);
+        overflow: auto;
+        background: rgba(8, 18, 30, 0.94);
+        border: 1px solid rgba(201, 154, 60, 0.55);
+        border-radius: 14px;
+        padding: 14px 16px;
+        color: #cfe0f2;
+        font: 400 13px/1.55 system-ui, sans-serif;
+      }
+      #help[hidden] {
+        display: none;
+      }
+      #help .head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+      }
+      #help h2 {
+        margin: 0;
+        font-size: 15px;
+        color: #e2ab2f;
+      }
+      #help .min {
+        border: 0;
+        border-radius: 8px;
+        background: rgba(207, 224, 242, 0.12);
+        color: #cfe0f2;
+        font: 700 14px/1 system-ui, sans-serif;
+        padding: 4px 10px;
+        cursor: pointer;
+      }
+      #help ul {
+        margin: 10px 0 0;
+        padding-left: 18px;
+      }
+      #help li {
+        margin: 5px 0;
+      }
+      #help li b {
+        color: #e2ab2f;
+      }
+      #helpBubble {
+        position: fixed;
+        z-index: 12;
+        width: 34px;
+        height: 34px;
+        border-radius: 999px;
+        background: rgba(8, 18, 30, 0.85);
+        border: 1px solid rgba(201, 154, 60, 0.55);
+        color: #e2ab2f;
+        font: 700 15px/1 system-ui, sans-serif;
+        cursor: pointer;
+      }
+      #helpBubble[hidden] {
+        display: none;
+      }
+      #ask {
+        position: fixed;
+        z-index: 13;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: min(330px, calc(100vw - 24px));
+        background: rgba(8, 18, 30, 0.96);
+        border: 1px solid rgba(201, 154, 60, 0.6);
+        border-radius: 12px;
+        padding: 14px 16px;
+        color: #cfe0f2;
+        font: 400 13px/1.5 system-ui, sans-serif;
+      }
+      #ask[hidden] {
+        display: none;
+      }
+      #ask p {
+        margin: 0;
+      }
+      #ask .row {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-end;
+        margin-top: 12px;
+      }
+      #ask button {
+        border: 0;
+        border-radius: 8px;
+        padding: 7px 12px;
+        font: 600 12px/1 system-ui, sans-serif;
+        cursor: pointer;
+        background: rgba(207, 224, 242, 0.12);
+        color: #cfe0f2;
+      }
+      #ask button.yes {
+        background: #c99a3c;
+        color: #191308;
+      }
     </style>
   </head>
   <body>
